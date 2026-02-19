@@ -6,81 +6,59 @@
 //
 
 import SwiftUI
-import CoreData
+import PencilKit
 
 struct ContentView: View {
-    @Environment(\.managedObjectContext) private var viewContext
-
-    @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(keyPath: \Item.timestamp, ascending: true)],
-        animation: .default)
-    private var items: FetchedResults<Item>
-
+    
+    @State private var canvasView = PKCanvasView()
+    @State private var toolPicker = PKToolPicker()
     var body: some View {
+        
         NavigationView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp!, formatter: itemFormatter)")
-                    } label: {
-                        Text(item.timestamp!, formatter: itemFormatter)
-                    }
-                }
-                .onDelete(perform: deleteItems)
+            VStack(spacing: 0) {
+                CanvasView(canvasView: $canvasView, toolPicker: $toolPicker)
+                    .navigationBarTitle("Drawing app", displayMode: .inline)
+                    .navigationBarItems(
+                        leading: HStack {
+                            Button(action: cleanCanvas) {
+                                Label("Clear", systemImage: "trash")
+                            }
+                            .keyboardShortcut("k", modifiers: .command)
+                        },
+                        trailing: HStack(spacing: 20) {
+                            Button(action: undo) {
+                                Label("Undo", systemImage: "arrow.uturn.backward")
+                            }
+                            .keyboardShortcut("z", modifiers: .command)
+                        
+                            Button(action: redo) {
+                                Label("Redo", systemImage: "arrow.uturn.forward")
+                            }
+                                .keybaordShortcut("r", modifiers: .command)
+                        }
+                    )
+                    .onAppear(perform: setupToolPicker)
             }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
-                }
-            }
-            Text("Select an item")
+            .ignoresSafeArea(.container, edges: .bottom)
         }
+        .navigationViewStyle(StackNavigationViewStyle())
     }
-
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(context: viewContext)
-            newItem.timestamp = Date()
-
-            do {
-                try viewContext.save()
-            } catch {
-                // Replace this implementation with code to handle the error appropriately.
-                // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-                let nsError = error as NSError
-                fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
-            }
-        }
+    
+    private func cleanCanvas() {
+        canvasView.drawing = PKDrawing()
     }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            offsets.map { items[$0] }.forEach(viewContext.delete)
-
-            do {
-                try viewContext.save()
-            } catch {
-                // Replace this implementation with code to handle the error appropriately.
-                // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-                let nsError = error as NSError
-                fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
-            }
-        }
+    
+    private func undo(){
+        canvasView.undoManager?.undo()
     }
-}
-
-private let itemFormatter: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.dateStyle = .short
-    formatter.timeStyle = .medium
-    return formatter
-}()
-
-#Preview {
-    ContentView().environment(\.managedObjectContext, PersistenceController.preview.container.viewContext)
+    
+    private func redo() {
+        canvasView.undoManager?.redo()
+    }
+    
+    private func setupToolPicker() {
+        toolPicker.setVisible(true, forFirstResponder: canvasView)
+        toolPicker.addObserver(canvasView)
+        toolPicker.becomeFirstResponder()
+    }
 }
